@@ -1,431 +1,487 @@
-import React, { useState, useEffect } from 'react';
-import { ClipboardCheck, Users, Activity, DollarSign, FileText, AlertTriangle, CheckCircle, ArrowRight, Copy, BarChart3, RefreshCw, Sparkles, Loader2 } from 'lucide-react';
-
-// 定義檢核項目的資料結構
-const CHECKLIST_MODULES = [
-  {
-    id: 'family',
-    title: '1. 進店與家屬動力 (Discovery)',
-    icon: <Users className="w-5 h-5" />,
-    color: 'text-blue-600',
-    bg: 'bg-blue-50',
-    items: [
-      { id: 'decisionMaker', label: '關鍵決策者（隱形決策者）是否在場？', advice: '若關鍵決策者（子女/金主）缺席，成交率將顯著降低。建議使用視訊連線或預約共同時間。' },
-      { id: 'familyValue', label: '是否與家屬進行價值溝通與驗證？', advice: '家屬是「效能驗證者」。需引導家屬觀察長輩眼神、反應速度的變化（參考邵子平案）。' },
-      { id: 'deepDive', label: '是否挖掘具體生活困擾 (Deep-Dive COSI)？', advice: '需具體化困擾場景（如：15人會議、餐廳角落），而非籠統的「聽不清楚」。' }
-    ]
-  },
-  {
-    id: 'clinical',
-    title: '2. 臨床技術展演 (Assessment)',
-    icon: <Activity className="w-5 h-5" />,
-    color: 'text-emerald-600',
-    bg: 'bg-emerald-50',
-    items: [
-      { id: 'rem', label: '是否執行真耳測試 (REM) 並解釋其意義？', advice: 'REM 不僅是校正，更是「銷售展演」。需強調「量身定做」與「科學驗證」的專業感（參考徐淑儀案）。' },
-      { id: 'scenario', label: '是否進行情境模擬測試（噪音/距離）？', advice: '單純安靜環境無法說服升級。需進行「情境式測試」讓客戶體驗高階機種在噪音下的降噪差異。' },
-      { id: 'srsData', label: '是否展示語音辨識率 (SRS) 改善數據？', advice: '量化效益最具說服力。請務必記錄並展示「未戴 vs 配戴」的 SRS% 差異。' }
-    ]
-  },
-  {
-    id: 'sales',
-    title: '3. 銷售策略與異議處理 (Solution)',
-    icon: <DollarSign className="w-5 h-5" />,
-    color: 'text-amber-600',
-    bg: 'bg-amber-50',
-    items: [
-      { id: 'subscription', label: '遇價格抗拒時，是否提出「訂閱制/分期」？', advice: '價格太貴不是死局。應迅速轉向訂閱制，將 CAPEX 轉為 OPEX，降低一次性負擔（參考李雲淑案）。' },
-      { id: 'loan', label: '是否提供「暫借/試用」以降低風險？', advice: '對於猶豫不決者，暫借是最好的風險緩衝。請設定明確的回診目標（如：去菜市場試聽）。' },
-      { id: 'deposit', label: '是否利用優惠/訂金鎖定承諾？', advice: '利用「可退訂金」鎖定當下優惠，創造小步快跑的承諾（參考謝國明案）。' }
-    ]
-  },
-  {
-    id: 'followup',
-    title: '4. 成效與追蹤 (Follow-up)',
-    icon: <ClipboardCheck className="w-5 h-5" />,
-    color: 'text-purple-600',
-    bg: 'bg-purple-50',
-    items: [
-      { id: 'emotion', label: '是否記錄用戶主觀感受關鍵字？', advice: '需捕捉情緒性關鍵字（如：自信、輕鬆），這比規格更有助於建立情感連結。' },
-      { id: 'nextStep', label: '是否有明確的下一步（預約時間）？', advice: '切勿讓客戶「回去再想想」而無下文。必須敲定具體的討論或歸還時間。' }
-    ]
-  }
-];
-
-// 關鍵字分析規則 (Rule-based AI)
-const ANALYSIS_RULES = {
-  decisionMaker: /兒子|女兒|媳婦|女婿|孫|配偶|太太|先生|老婆|老公|家人|陪同|一起來|陪媽媽|陪爸爸/i,
-  familyValue: /眼神|反應|變快|精神|家屬|家人|覺得|互動|溝通|變好|不用那麼費力|觀察/i,
-  deepDive: /會議|餐廳|吵雜|電視|電話|門鈴|鳥叫|開會|上課|馬路|COSI|困擾|聽不到|聽不清楚/i,
-  rem: /REM|真耳|實耳|探管|共鳴|量身|客觀測試|細管子/i,
-  scenario: /模擬|喇叭|噪音|車聲|餐廳聲|測試|情境|A\/B|比較|音效/i,
-  srsData: /SRS|辨識率|分辨|%|分數|進步|改善|得分|語音測試/i,
-  subscription: /訂閱|月付|分期|負擔|太貴|預算|一天|租|貴|買不起|經濟/i,
-  loan: /暫借|試聽|回家|試用|帶回去|體驗|借|試戴/i,
-  deposit: /訂金|保留|優惠|折扣|活動|限時|付訂|刷卡/i,
-  emotion: /清楚|吵|刺耳|舒服|自然|喜歡|不錯|開心|自信|滿意|大聲|好聽/i,
-  nextStep: /預約|下週|回診|歸還|討論|再來|明天|後天|約|幾號/i
-};
-
-const App = () => {
-  // 狀態管理
-  const [logContent, setLogContent] = useState('');
-  const [checklist, setChecklist] = useState({});
-  const [score, setScore] = useState(0);
-  const [statusColor, setStatusColor] = useState('gray');
-  const [generatedFeedback, setGeneratedFeedback] = useState('');
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState(null);
-
-  // 初始化 checklist 狀態
-  useEffect(() => {
-    resetForm();
-  }, []);
-
-  // 處理勾選變更
-  const handleCheck = (id) => {
-    setChecklist(prev => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  // 自動分析功能
-  const handleAutoAnalyze = () => {
-    if (!logContent.trim()) {
-      alert("請先輸入或貼上日誌內容！");
-      return;
-    }
-
-    setIsAnalyzing(true);
-    setAnalysisResult(null);
-
-    // 模擬 AI 思考時間，提升使用者體驗
-    setTimeout(() => {
-      const newChecklist = { ...checklist };
-      let detectedCount = 0;
-      const detectedItems = [];
-
-      Object.keys(ANALYSIS_RULES).forEach(key => {
-        if (ANALYSIS_RULES[key].test(logContent)) {
-          newChecklist[key] = true;
-          detectedCount++;
-          // 找出對應的 label
-          let label = '';
-          CHECKLIST_MODULES.forEach(m => {
-            const item = m.items.find(i => i.id === key);
-            if (item) label = item.label;
-          });
-          detectedItems.push(label.split('？')[0]); // 簡化顯示
-        }
-      });
-
-      setChecklist(newChecklist);
-      setIsAnalyzing(false);
-      setAnalysisResult(`分析完成！已自動識別 ${detectedCount} 個關鍵項目。`);
-      
-    }, 800);
-  };
-
-  // 計算分數與生成回饋
-  useEffect(() => {
-    const totalItems = Object.keys(checklist).length;
-    if (totalItems === 0) return;
-
-    const checkedItems = Object.values(checklist).filter(Boolean).length;
-    const currentScore = Math.round((checkedItems / totalItems) * 100);
-    setScore(currentScore);
-
-    // 決定紅綠燈狀態
-    if (currentScore >= 80) setStatusColor('green');
-    else if (currentScore >= 50) setStatusColor('yellow');
-    else setStatusColor('red');
-
-    generateReport();
-  }, [checklist]);
-
-  // 生成回饋報告邏輯
-  const generateReport = () => {
-    let feedback = [];
-    let improvements = [];
-    let strengths = [];
-
-    // 遍歷所有模組檢查優缺點
-    CHECKLIST_MODULES.forEach(module => {
-      module.items.forEach(item => {
-        if (checklist[item.id]) {
-          strengths.push(item.label.replace('是否', '已').replace('？', ''));
-        } else {
-          improvements.push({ module: module.title, label: item.label, advice: item.advice });
-        }
-      });
-    });
-
-    // 建構報告文本
-    let reportText = `【助聽器服務日誌檢核與教練回饋】\n`;
-    reportText += `📅 日期：${new Date().toLocaleDateString()}\n`;
-    reportText += `📊 綜合評分：${Math.round((Object.values(checklist).filter(Boolean).length / Object.keys(checklist).length) * 100)}分 (`;
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>助聽器選配服務日誌檢核工具</title>
     
-    if (Object.values(checklist).filter(Boolean).length / Object.keys(checklist).length >= 0.8) reportText += '🟢 表現優異';
-    else if (Object.values(checklist).filter(Boolean).length / Object.keys(checklist).length >= 0.5) reportText += '🟡 尚可，需調整策略';
-    else reportText += '🔴 風險高，需立即輔導';
-    reportText += `)\n\n`;
-
-    reportText += `🌟 亮點肯定：\n`;
-    if (strengths.length > 0) {
-      reportText += strengths.map(s => `• ${s}`).join('\n');
-    } else {
-      reportText += `• 請再詳實記錄服務細節。`;
-    }
-    reportText += `\n\n`;
-
-    reportText += `💡 關鍵改進建議 (Action Items)：\n`;
-    if (improvements.length > 0) {
-      improvements.forEach((imp, index) => {
-        reportText += `${index + 1}. [${imp.module.split(' ')[1]}] ${imp.advice}\n`;
-      });
-    } else {
-      reportText += `• 完美的服務流程！請繼續保持高水準的臨床與銷售表現。\n`;
-    }
-
-    reportText += `\n📚 參考指引：\n`;
-    if (!checklist['decisionMaker']) reportText += `• 家屬動力：記得「隱形決策者」理論，長輩的購買往往需子女首肯 (Ref: HA0401763)。\n`;
-    if (!checklist['rem']) reportText += `• 臨床驗證：REM 是差異化的關鍵，別忘了把它當作一場「專業秀」。\n`;
-    if (!checklist['subscription'] && !checklist['deposit']) reportText += `• 財務工具：遇到嫌貴不要只會降價，請轉向「訂閱制」或用「訂金」鎖定優惠 (Ref: HA0402575)。\n`;
-
-    setGeneratedFeedback(reportText);
-  };
-
-  const copyToClipboard = () => {
-    const textarea = document.getElementById('feedback-output');
-    textarea.select();
-    document.execCommand('copy');
-    alert('報告已複製到剪貼簿！');
-  };
-
-  const resetForm = () => {
-    const initialChecklist = {};
-    CHECKLIST_MODULES.forEach(module => {
-      module.items.forEach(item => {
-        initialChecklist[item.id] = false;
-      });
-    });
-    setChecklist(initialChecklist);
-    setLogContent('');
-    setAnalysisResult(null);
-  };
-
-  // 測試用的範例日誌
-  const fillExampleLog = () => {
-    setLogContent(`今日陳阿姨來店，兒子陪同。阿姨表示在餐廳吃飯時都聽不清楚孫子的聲音，覺得很困擾(COSI)。
+    <!-- 引入 React 和 ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     
-我們先做了聽力檢查，然後進行 REM 真耳測試，阿姨覺得那個管子很特別，感覺很專業。後來我在喇叭播放餐廳噪音模擬，讓她比較不同機種，她覺得高階款真的雜音比較少。
+    <!-- 引入 Babel 用於解析 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     
-原本阿姨覺得價格有點貴想再考慮，但我提出可以先用訂閱制方案，一天只要幾十塊，兒子也覺得這樣負擔比較輕，就決定先簽約試用看看。已預約下週回來調整。`);
-  };
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        body { font-family: "Microsoft JhengHei", system-ui, -apple-system, sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
 
-  return (
-    <div className="min-h-screen bg-gray-50 font-sans text-gray-800 p-4 md:p-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <header className="mb-8 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                <FileText className="text-blue-600" />
-                助聽器選配服務日誌檢核工具
-              </h1>
-              <p className="text-gray-500 mt-2 text-sm">
-                基於《服務日誌檢核工具建構研究報告》 | 自動化日誌分析
-              </p>
-            </div>
-            <div className="mt-4 md:mt-0 flex gap-3">
-               <button 
-                onClick={resetForm}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
-              >
-                <RefreshCw className="w-4 h-4" /> 重置
-              </button>
-              <div className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold border ${
-                statusColor === 'green' ? 'bg-green-50 text-green-700 border-green-200' :
-                statusColor === 'yellow' ? 'bg-yellow-50 text-yellow-700 border-yellow-200' :
-                statusColor === 'red' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-gray-100'
-              }`}>
-                <BarChart3 className="w-5 h-5" />
-                當前評分: {score}分
-              </div>
-            </div>
-          </div>
-        </header>
+    <script type="text/babel">
+        const { useState, useEffect } = React;
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          
-          {/* Left Column: Input & Checklist */}
-          <div className="lg:col-span-7 space-y-6">
+        // --- 圖示組件 (SVG Icons) ---
+        // 為了讓單一 HTML 檔案運作，手動定義 Lucide Icons
+        const IconBase = ({ children, className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+
+        const Users = ({ className }) => <IconBase className={className}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></IconBase>;
+        const Activity = ({ className }) => <IconBase className={className}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></IconBase>;
+        const DollarSign = ({ className }) => <IconBase className={className}><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></IconBase>;
+        const ClipboardCheck = ({ className }) => <IconBase className={className}><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></IconBase>;
+        const FileText = ({ className }) => <IconBase className={className}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></IconBase>;
+        const CheckCircle = ({ className }) => <IconBase className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconBase>;
+        const AlertTriangle = ({ className }) => <IconBase className={className}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></IconBase>;
+        const ArrowRight = ({ className }) => <IconBase className={className}><line x1="5" x2="19" y1="12" y2="12"/><polyline points="12 5 19 12 12 19"/></IconBase>;
+        const Copy = ({ className }) => <IconBase className={className}><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></IconBase>;
+        const BarChart3 = ({ className }) => <IconBase className={className}><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></IconBase>;
+        const RefreshCw = ({ className }) => <IconBase className={className}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></IconBase>;
+        const Sparkles = ({ className }) => <IconBase className={className}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M9 3v4"/><path d="M3 5h4"/><path d="M3 9h4"/></IconBase>;
+        const Loader2 = ({ className }) => <IconBase className={`${className} animate-spin`}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></IconBase>;
+
+
+        // --- 資料結構與邏輯 ---
+
+        const CHECKLIST_MODULES = [
+          {
+            id: 'family',
+            title: '1. 進店與家屬動力 (Discovery)',
+            icon: <Users className="w-5 h-5" />,
+            color: 'text-blue-600',
+            bg: 'bg-blue-50',
+            items: [
+              { id: 'decisionMaker', label: '關鍵決策者（隱形決策者）是否在場？', advice: '若關鍵決策者（子女/金主）缺席，成交率將顯著降低。建議使用視訊連線或預約共同時間。' },
+              { id: 'familyValue', label: '是否與家屬進行價值溝通與驗證？', advice: '家屬是「效能驗證者」。需引導家屬觀察長輩眼神、反應速度的變化（參考邵子平案）。' },
+              { id: 'deepDive', label: '是否挖掘具體生活困擾 (Deep-Dive COSI)？', advice: '需具體化困擾場景（如：15人會議、餐廳角落），而非籠統的「聽不清楚」。' }
+            ]
+          },
+          {
+            id: 'clinical',
+            title: '2. 臨床技術展演 (Assessment)',
+            icon: <Activity className="w-5 h-5" />,
+            color: 'text-emerald-600',
+            bg: 'bg-emerald-50',
+            items: [
+              { id: 'rem', label: '是否執行真耳測試 (REM) 並解釋其意義？', advice: 'REM 不僅是校正，更是「銷售展演」。需強調「量身定做」與「科學驗證」的專業感（參考徐淑儀案）。' },
+              { id: 'scenario', label: '是否進行情境模擬測試（噪音/距離）？', advice: '單純安靜環境無法說服升級。需進行「情境式測試」讓客戶體驗高階機種在噪音下的降噪差異。' },
+              { id: 'srsData', label: '是否展示語音辨識率 (SRS) 改善數據？', advice: '量化效益最具說服力。請務必記錄並展示「未戴 vs 配戴」的 SRS% 差異。' }
+            ]
+          },
+          {
+            id: 'sales',
+            title: '3. 銷售策略與異議處理 (Solution)',
+            icon: <DollarSign className="w-5 h-5" />,
+            color: 'text-amber-600',
+            bg: 'bg-amber-50',
+            items: [
+              { id: 'subscription', label: '遇價格抗拒時，是否提出「訂閱制/分期」？', advice: '價格太貴不是死局。應迅速轉向訂閱制，將 CAPEX 轉為 OPEX，降低一次性負擔（參考李雲淑案）。' },
+              { id: 'loan', label: '是否提供「暫借/試用」以降低風險？', advice: '對於猶豫不決者，暫借是最好的風險緩衝。請設定明確的回診目標（如：去菜市場試聽）。' },
+              { id: 'deposit', label: '是否利用優惠/訂金鎖定承諾？', advice: '利用「可退訂金」鎖定當下優惠，創造小步快跑的承諾（參考謝國明案）。' }
+            ]
+          },
+          {
+            id: 'followup',
+            title: '4. 成效與追蹤 (Follow-up)',
+            icon: <ClipboardCheck className="w-5 h-5" />,
+            color: 'text-purple-600',
+            bg: 'bg-purple-50',
+            items: [
+              { id: 'emotion', label: '是否記錄用戶主觀感受關鍵字？', advice: '需捕捉情緒性關鍵字（如：自信、輕鬆），這比規格更有助於建立情感連結。' },
+              { id: 'nextStep', label: '是否有明確的下一步（預約時間）？', advice: '切勿讓客戶「回去再想想」而無下文。必須敲定具體的討論或歸還時間。' }
+            ]
+          }
+        ];
+
+        // 關鍵字分析規則 (Rule-based AI)
+        const ANALYSIS_RULES = {
+          decisionMaker: /兒子|女兒|媳婦|女婿|孫|配偶|太太|先生|老婆|老公|家人|陪同|一起來|陪媽媽|陪爸爸/i,
+          familyValue: /眼神|反應|變快|精神|家屬|家人|覺得|互動|溝通|變好|不用那麼費力|觀察/i,
+          deepDive: /會議|餐廳|吵雜|電視|電話|門鈴|鳥叫|開會|上課|馬路|COSI|困擾|聽不到|聽不清楚/i,
+          rem: /REM|真耳|實耳|探管|共鳴|量身|客觀測試|細管子/i,
+          scenario: /模擬|喇叭|噪音|車聲|餐廳聲|測試|情境|A\/B|比較|音效/i,
+          srsData: /SRS|辨識率|分辨|%|分數|進步|改善|得分|語音測試/i,
+          subscription: /訂閱|月付|分期|負擔|太貴|預算|一天|租|貴|買不起|經濟/i,
+          loan: /暫借|試聽|回家|試用|帶回去|體驗|借|試戴/i,
+          deposit: /訂金|保留|優惠|折扣|活動|限時|付訂|刷卡/i,
+          emotion: /清楚|吵|刺耳|舒服|自然|喜歡|不錯|開心|自信|滿意|大聲|好聽/i,
+          nextStep: /預約|下週|回診|歸還|討論|再來|明天|後天|約|幾號/i
+        };
+
+        const App = () => {
+          // 狀態管理
+          const [logContent, setLogContent] = useState('');
+          const [checklist, setChecklist] = useState({});
+          const [score, setScore] = useState(0);
+          const [statusColor, setStatusColor] = useState('gray');
+          const [generatedFeedback, setGeneratedFeedback] = useState('');
+          const [isAnalyzing, setIsAnalyzing] = useState(false);
+          const [analysisResult, setAnalysisResult] = useState(null);
+
+          // 初始化 checklist
+          useEffect(() => {
+            const initialChecklist = {};
+            CHECKLIST_MODULES.forEach(module => {
+              module.items.forEach(item => {
+                initialChecklist[item.id] = false;
+              });
+            });
+            setChecklist(initialChecklist);
+          }, []);
+
+          // 處理單項勾選
+          const handleCheck = (id) => {
+            setChecklist(prev => ({ ...prev, [id]: !prev[id] }));
+          };
+
+          // 自動分析功能
+          const handleAutoAnalyze = () => {
+            if (!logContent.trim()) {
+              alert("請先輸入或貼上日誌內容！");
+              return;
+            }
+
+            setIsAnalyzing(true);
+            setAnalysisResult(null);
+
+            // 模擬 AI 思考時間
+            setTimeout(() => {
+              setChecklist(prevChecklist => {
+                const newChecklist = { ...prevChecklist };
+                let detectedCount = 0;
+
+                Object.keys(ANALYSIS_RULES).forEach(key => {
+                  // 只有當規則匹配 且 原本未勾選時，才進行勾選與計數
+                  if (ANALYSIS_RULES[key].test(logContent)) {
+                    if (!newChecklist[key]) {
+                      newChecklist[key] = true;
+                      detectedCount++;
+                    }
+                  }
+                });
+
+                if (detectedCount > 0) {
+                  setAnalysisResult(`分析完成！AI 幫您補充勾選了 ${detectedCount} 個項目。`);
+                } else {
+                  setAnalysisResult(`分析完成！日誌中未偵測到新的關鍵項目。`);
+                }
+                
+                return newChecklist;
+              });
+              
+              setIsAnalyzing(false);
+            }, 800);
+          };
+
+          // 監聽 checklist 變化以計算分數與生成報告
+          useEffect(() => {
+            const totalItems = Object.keys(checklist).length;
+            if (totalItems === 0) return;
+
+            const checkedItems = Object.values(checklist).filter(Boolean).length;
+            const currentScore = Math.round((checkedItems / totalItems) * 100);
+            setScore(currentScore);
+
+            // 決定紅綠燈狀態
+            let currentStatus = 'red';
+            if (currentScore >= 80) currentStatus = 'green';
+            else if (currentScore >= 50) currentStatus = 'yellow';
+            setStatusColor(currentStatus);
+
+            // 生成報告邏輯
+            let strengths = [];
+            let improvements = [];
+
+            CHECKLIST_MODULES.forEach(module => {
+              module.items.forEach(item => {
+                if (checklist[item.id]) {
+                  strengths.push(item.label.replace('是否', '已').replace('？', ''));
+                } else {
+                  improvements.push({ module: module.title, label: item.label, advice: item.advice });
+                }
+              });
+            });
+
+            let reportText = `【助聽器服務日誌檢核與教練回饋】\n`;
+            reportText += `📅 日期：${new Date().toLocaleDateString()}\n`;
+            reportText += `📊 綜合評分：${currentScore}分 (`;
             
-            {/* 1. 日誌輸入區 (AI 分析核心) */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 relative transition-all duration-300 hover:shadow-md">
-              <div className="flex justify-between items-center mb-2">
-                <label className="block text-sm font-semibold text-gray-700">
-                  服務日誌內容輸入區
-                </label>
-                <button 
-                  onClick={fillExampleLog}
-                  className="text-xs text-blue-500 hover:underline"
-                >
-                  填入範例日誌
-                </button>
-              </div>
-              
-              <textarea
-                value={logContent}
-                onChange={(e) => setLogContent(e.target.value)}
-                placeholder="請將 CRM 系統中的服務日誌貼於此處... 
-例如：今日王伯伯來店試聽，女兒有陪同，我們做了REM測試..."
-                className="w-full h-40 p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm leading-relaxed"
-              />
+            if (currentStatus === 'green') reportText += '🟢 表現優異';
+            else if (currentStatus === 'yellow') reportText += '🟡 尚可，需調整策略';
+            else reportText += '🔴 風險高，需立即輔導';
+            reportText += `)\n\n`;
 
-              <div className="mt-3 flex items-center justify-between">
-                <div className="text-sm text-gray-500">
-                  {analysisResult && <span className="text-emerald-600 font-medium flex items-center gap-1"><CheckCircle className="w-4 h-4"/> {analysisResult}</span>}
-                </div>
-                <button
-                  onClick={handleAutoAnalyze}
-                  disabled={isAnalyzing}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold text-white shadow-sm transition-all ${
-                    isAnalyzing 
-                      ? 'bg-blue-400 cursor-not-allowed' 
-                      : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-blue-200 hover:shadow-lg transform hover:-translate-y-0.5'
-                  }`}
-                >
-                  {isAnalyzing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      分析中...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4" />
-                      AI 自動判讀分析
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
+            reportText += `🌟 亮點肯定：\n`;
+            if (strengths.length > 0) {
+              reportText += strengths.map(s => `• ${s}`).join('\n');
+            } else {
+              reportText += `• 請再詳實記錄服務細節，目前未發現顯著執行項目。`;
+            }
+            reportText += `\n\n`;
 
-            {/* 2. 檢核表單 */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-              <div className="p-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
-                <h3 className="font-bold text-gray-800 flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-gray-600" />
-                  日誌檢核項目 (AI 自動勾選或手動修正)
-                </h3>
-              </div>
-              
-              <div className="divide-y divide-gray-100">
-                {CHECKLIST_MODULES.map((module) => (
-                  <div key={module.id} className="p-5">
-                    <div className="flex items-center gap-2 mb-4">
-                      <div className={`p-2 rounded-lg ${module.bg} ${module.color}`}>
-                        {module.icon}
-                      </div>
-                      <h4 className={`font-bold ${module.color}`}>{module.title}</h4>
+            reportText += `💡 關鍵改進建議 (Action Items)：\n`;
+            if (improvements.length > 0) {
+              improvements.forEach((imp, index) => {
+                reportText += `${index + 1}. [${imp.module.split(' ')[1]}] ${imp.advice}\n`;
+              });
+            } else {
+              reportText += `• 完美的服務流程！請繼續保持高水準的臨床與銷售表現。\n`;
+            }
+
+            reportText += `\n📚 參考指引：\n`;
+            if (!checklist['decisionMaker']) reportText += `• 家屬動力：記得「隱形決策者」理論，長輩的購買往往需子女首肯 (Ref: HA0401763)。\n`;
+            if (!checklist['rem']) reportText += `• 臨床驗證：REM 是差異化的關鍵，別忘了把它當作一場「專業秀」。\n`;
+            if (!checklist['subscription'] && !checklist['deposit']) reportText += `• 財務工具：遇到嫌貴不要只會降價，請轉向「訂閱制」或用「訂金」鎖定優惠 (Ref: HA0402575)。\n`;
+
+            setGeneratedFeedback(reportText);
+
+          }, [checklist]);
+
+          const copyToClipboard = () => {
+            const textarea = document.getElementById('feedback-output');
+            textarea.select();
+            document.execCommand('copy');
+            alert('報告已複製到剪貼簿！');
+          };
+
+          const resetForm = () => {
+            const initialChecklist = {};
+            CHECKLIST_MODULES.forEach(module => {
+              module.items.forEach(item => {
+                initialChecklist[item.id] = false;
+              });
+            });
+            setChecklist(initialChecklist);
+            setLogContent('');
+            setAnalysisResult(null);
+            setScore(0);
+            setStatusColor('gray');
+            setGeneratedFeedback('');
+          };
+
+          const fillExampleLog = () => {
+            setLogContent(`今日陳阿姨來店，兒子陪同。阿姨表示在餐廳吃飯時都聽不清楚孫子的聲音，覺得很困擾(COSI)。
+            
+我們先做了聽力檢查，然後進行 REM 真耳測試，阿姨覺得那個管子很特別，感覺很專業。後來我在喇叭播放餐廳噪音模擬，讓她比較不同機種，她覺得高階款真的雜音比較少。
+            
+原本阿姨覺得價格有點貴想再考慮，但我提出可以先用訂閱制方案，一天只要幾十塊，兒子也覺得這樣負擔比較輕，就決定先簽約試用看看。已預約下週回來調整。`);
+          };
+
+          return (
+            <div className="min-h-screen bg-gray-50 font-sans text-gray-800 p-4 md:p-8">
+              <div className="max-w-7xl mx-auto">
+                {/* Header */}
+                <header className="mb-8 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
+                    <div>
+                      <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+                        <FileText className="text-blue-600" />
+                        助聽器選配服務日誌檢核工具
+                      </h1>
+                      <p className="text-gray-500 mt-2 text-sm">
+                        基於《服務日誌檢核工具建構研究報告》 | 自動化日誌分析
+                      </p>
                     </div>
-                    
-                    <div className="space-y-3 pl-2">
-                      {module.items.map((item) => (
-                        <div key={item.id} className="flex items-start gap-3 group cursor-pointer" onClick={() => handleCheck(item.id)}>
-                          <div className={`mt-1 w-5 h-5 rounded border flex items-center justify-center transition-all duration-200 ${
-                            checklist[item.id] ? 'bg-blue-600 border-blue-600 scale-100' : 'bg-white border-gray-300 group-hover:border-blue-400'
-                          }`}>
-                            {checklist[item.id] && <CheckCircle className="w-3.5 h-3.5 text-white" />}
-                          </div>
-                          <div>
-                            <p className={`text-sm font-medium transition-colors ${checklist[item.id] ? 'text-gray-900' : 'text-gray-600'}`}>
-                              {item.label}
-                            </p>
-                            {!checklist[item.id] && (
-                              <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
-                                <AlertTriangle className="w-3 h-3" />
-                                建議：{item.advice.substring(0, 30)}...
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                    <div className="mt-4 md:mt-0 flex gap-3">
+                       <button 
+                        onClick={resetForm}
+                        className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                      >
+                        <RefreshCw className="w-4 h-4" /> 重置
+                      </button>
+                      <div className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold border ${
+                        statusColor === 'green' ? 'bg-green-50 text-green-700 border-green-200' :
+                        statusColor === 'yellow' ? 'bg-yellow-50 text-yellow-700 border-yellow-200' :
+                        statusColor === 'red' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-gray-100'
+                      }`}>
+                        <BarChart3 className="w-5 h-5" />
+                        當前評分: {score}分
+                      </div>
                     </div>
                   </div>
-                ))}
+                </header>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  
+                  {/* Left Column: Input & Checklist */}
+                  <div className="lg:col-span-7 space-y-6">
+                    
+                    {/* 1. 日誌輸入區 (AI 分析核心) */}
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 relative transition-all duration-300 hover:shadow-md">
+                      <div className="flex justify-between items-center mb-2">
+                        <label className="block text-sm font-semibold text-gray-700">
+                          服務日誌內容輸入區
+                        </label>
+                        <button 
+                          onClick={fillExampleLog}
+                          className="text-xs text-blue-500 hover:underline"
+                        >
+                          填入範例日誌
+                        </button>
+                      </div>
+                      
+                      <textarea
+                        value={logContent}
+                        onChange={(e) => setLogContent(e.target.value)}
+                        placeholder="請將 CRM 系統中的服務日誌貼於此處... &#10;例如：今日王伯伯來店試聽，女兒有陪同，我們做了REM測試..."
+                        className="w-full h-40 p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm leading-relaxed"
+                      />
+
+                      <div className="mt-3 flex items-center justify-between">
+                        <div className="text-sm text-gray-500">
+                          {analysisResult && <span className="text-emerald-600 font-medium flex items-center gap-1"><CheckCircle className="w-4 h-4"/> {analysisResult}</span>}
+                        </div>
+                        <button
+                          onClick={handleAutoAnalyze}
+                          disabled={isAnalyzing}
+                          className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold text-white shadow-sm transition-all ${
+                            isAnalyzing 
+                              ? 'bg-blue-400 cursor-not-allowed' 
+                              : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-blue-200 hover:shadow-lg transform hover:-translate-y-0.5'
+                          }`}
+                        >
+                          {isAnalyzing ? (
+                            <React.Fragment>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              分析中...
+                            </React.Fragment>
+                          ) : (
+                            <React.Fragment>
+                              <Sparkles className="w-4 h-4" />
+                              AI 自動判讀分析
+                            </React.Fragment>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 2. 檢核表單 */}
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                      <div className="p-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
+                        <h3 className="font-bold text-gray-800 flex items-center gap-2">
+                          <CheckCircle className="w-5 h-5 text-gray-600" />
+                          日誌檢核項目 (AI 自動勾選或手動修正)
+                        </h3>
+                      </div>
+                      
+                      <div className="divide-y divide-gray-100">
+                        {CHECKLIST_MODULES.map((module) => (
+                          <div key={module.id} className="p-5">
+                            <div className="flex items-center gap-2 mb-4">
+                              <div className={`p-2 rounded-lg ${module.bg} ${module.color}`}>
+                                {module.icon}
+                              </div>
+                              <h4 className={`font-bold ${module.color}`}>{module.title}</h4>
+                            </div>
+                            
+                            <div className="space-y-3 pl-2">
+                              {module.items.map((item) => (
+                                <div key={item.id} className="flex items-start gap-3 group cursor-pointer" onClick={() => handleCheck(item.id)}>
+                                  <div className={`mt-1 w-5 h-5 rounded border flex items-center justify-center transition-all duration-200 ${
+                                    checklist[item.id] ? 'bg-blue-600 border-blue-600 scale-100' : 'bg-white border-gray-300 group-hover:border-blue-400'
+                                  }`}>
+                                    {checklist[item.id] && <CheckCircle className="w-3.5 h-3.5 text-white" />}
+                                  </div>
+                                  <div>
+                                    <p className={`text-sm font-medium transition-colors ${checklist[item.id] ? 'text-gray-900' : 'text-gray-600'}`}>
+                                      {item.label}
+                                    </p>
+                                    {!checklist[item.id] && (
+                                      <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                                        <AlertTriangle className="w-3 h-3" />
+                                        建議：{item.advice.substring(0, 30)}...
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right Column: Output & Coaching */}
+                  <div className="lg:col-span-5 space-y-6">
+                    <div className="sticky top-6">
+                      
+                      {/* Score Card */}
+                      <div className={`rounded-xl p-6 text-white mb-6 shadow-lg transition-colors duration-500 ${
+                         statusColor === 'green' ? 'bg-gradient-to-br from-emerald-500 to-green-600' :
+                         statusColor === 'yellow' ? 'bg-gradient-to-br from-amber-400 to-orange-500' :
+                         statusColor === 'red' ? 'bg-gradient-to-br from-red-500 to-rose-600' : 'bg-gray-400'
+                      }`}>
+                        <div className="flex justify-between items-center mb-2">
+                          <h3 className="text-lg font-bold opacity-90">本次服務評級</h3>
+                          {statusColor === 'green' ? <CheckCircle className="w-8 h-8 opacity-80" /> : <AlertTriangle className="w-8 h-8 opacity-80" />}
+                        </div>
+                        <div className="text-4xl font-extrabold mb-1">{score}%</div>
+                        <p className="text-sm opacity-90 font-medium">
+                          {statusColor === 'green' ? '優秀！標準化流程執行完整。' :
+                           statusColor === 'yellow' ? '注意！漏掉了關鍵的銷售或臨床步驟。' :
+                           '警示！可能導致高退貨率或客訴，請介入。'}
+                        </p>
+                      </div>
+
+                      {/* Generated Feedback */}
+                      <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+                        <div className="p-4 bg-slate-800 text-white flex justify-between items-center">
+                          <h3 className="font-bold flex items-center gap-2">
+                            <ClipboardCheck className="w-5 h-5" />
+                            AI 教練回饋生成 (可複製)
+                          </h3>
+                          <button 
+                            onClick={copyToClipboard}
+                            className="flex items-center gap-1 text-xs bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded transition-colors"
+                          >
+                            <Copy className="w-3 h-3" /> 複製報告
+                          </button>
+                        </div>
+                        
+                        <div className="p-0">
+                          <textarea 
+                            id="feedback-output"
+                            readOnly
+                            value={generatedFeedback}
+                            className="w-full h-[500px] p-5 text-sm leading-relaxed text-gray-700 bg-gray-50 border-none resize-none focus:ring-0 font-mono"
+                          />
+                        </div>
+                        <div className="p-3 bg-gray-100 text-xs text-gray-500 text-center border-t border-gray-200">
+                          建議管理者將此回饋貼入內部通訊軟體或 CRM 備註欄
+                        </div>
+                      </div>
+
+                      {/* Quick Strategy Guide */}
+                      <div className="bg-blue-50 rounded-xl p-4 border border-blue-100">
+                        <h4 className="font-bold text-blue-800 mb-2 text-sm flex items-center gap-2">
+                           <ArrowRight className="w-4 h-4" />
+                           快速指導策略 (Cheat Sheet)
+                        </h4>
+                        <ul className="text-xs text-blue-700 space-y-1.5 list-disc pl-4">
+                          <li><strong>隱形決策者：</strong>永遠詢問「平常誰幫您做決定？」</li>
+                          <li><strong>REM 價值：</strong>它是「表演」，不是只有後台設定。</li>
+                          <li><strong>價格僵局：</strong>改推「訂閱制」或「暫借」來破冰。</li>
+                        </ul>
+                      </div>
+
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          );
+        };
 
-          {/* Right Column: Output & Coaching */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="sticky top-6">
-              
-              {/* Score Card */}
-              <div className={`rounded-xl p-6 text-white mb-6 shadow-lg transition-colors duration-500 ${
-                 statusColor === 'green' ? 'bg-gradient-to-br from-emerald-500 to-green-600' :
-                 statusColor === 'yellow' ? 'bg-gradient-to-br from-amber-400 to-orange-500' :
-                 statusColor === 'red' ? 'bg-gradient-to-br from-red-500 to-rose-600' : 'bg-gray-400'
-              }`}>
-                <div className="flex justify-between items-center mb-2">
-                  <h3 className="text-lg font-bold opacity-90">本次服務評級</h3>
-                  {statusColor === 'green' ? <CheckCircle className="w-8 h-8 opacity-80" /> : <AlertTriangle className="w-8 h-8 opacity-80" />}
-                </div>
-                <div className="text-4xl font-extrabold mb-1">{score}%</div>
-                <p className="text-sm opacity-90 font-medium">
-                  {statusColor === 'green' ? '優秀！標準化流程執行完整。' :
-                   statusColor === 'yellow' ? '注意！漏掉了關鍵的銷售或臨床步驟。' :
-                   '警示！可能導致高退貨率或客訴，請介入。'}
-                </p>
-              </div>
-
-              {/* Generated Feedback */}
-              <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-                <div className="p-4 bg-slate-800 text-white flex justify-between items-center">
-                  <h3 className="font-bold flex items-center gap-2">
-                    <ClipboardCheck className="w-5 h-5" />
-                    AI 教練回饋生成 (可複製)
-                  </h3>
-                  <button 
-                    onClick={copyToClipboard}
-                    className="flex items-center gap-1 text-xs bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded transition-colors"
-                  >
-                    <Copy className="w-3 h-3" /> 複製報告
-                  </button>
-                </div>
-                
-                <div className="p-0">
-                  <textarea 
-                    id="feedback-output"
-                    readOnly
-                    value={generatedFeedback}
-                    className="w-full h-[500px] p-5 text-sm leading-relaxed text-gray-700 bg-gray-50 border-none resize-none focus:ring-0 font-mono"
-                  />
-                </div>
-                <div className="p-3 bg-gray-100 text-xs text-gray-500 text-center border-t border-gray-200">
-                  建議管理者將此回饋貼入內部通訊軟體或 CRM 備註欄
-                </div>
-              </div>
-
-              {/* Quick Strategy Guide */}
-              <div className="bg-blue-50 rounded-xl p-4 border border-blue-100">
-                <h4 className="font-bold text-blue-800 mb-2 text-sm flex items-center gap-2">
-                   <ArrowRight className="w-4 h-4" />
-                   快速指導策略 (Cheat Sheet)
-                </h4>
-                <ul className="text-xs text-blue-700 space-y-1.5 list-disc pl-4">
-                  <li><strong>隱形決策者：</strong>永遠詢問「平常誰幫您做決定？」</li>
-                  <li><strong>REM 價值：</strong>它是「表演」，不是只有後台設定。</li>
-                  <li><strong>價格僵局：</strong>改推「訂閱制」或「暫借」來破冰。</li>
-                </ul>
-              </div>
-
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default App;
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
