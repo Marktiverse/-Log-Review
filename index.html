@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ClipboardCheck, Users, Activity, DollarSign, FileText, AlertTriangle, CheckCircle, ArrowRight, Copy, BarChart3, RefreshCw } from 'lucide-react';
+import { ClipboardCheck, Users, Activity, DollarSign, FileText, AlertTriangle, CheckCircle, ArrowRight, Copy, BarChart3, RefreshCw, Sparkles, Loader2 } from 'lucide-react';
 
 // 定義檢核項目的資料結構
 const CHECKLIST_MODULES = [
@@ -52,6 +52,21 @@ const CHECKLIST_MODULES = [
   }
 ];
 
+// 關鍵字分析規則 (Rule-based AI)
+const ANALYSIS_RULES = {
+  decisionMaker: /兒子|女兒|媳婦|女婿|孫|配偶|太太|先生|老婆|老公|家人|陪同|一起來|陪媽媽|陪爸爸/i,
+  familyValue: /眼神|反應|變快|精神|家屬|家人|覺得|互動|溝通|變好|不用那麼費力|觀察/i,
+  deepDive: /會議|餐廳|吵雜|電視|電話|門鈴|鳥叫|開會|上課|馬路|COSI|困擾|聽不到|聽不清楚/i,
+  rem: /REM|真耳|實耳|探管|共鳴|量身|客觀測試|細管子/i,
+  scenario: /模擬|喇叭|噪音|車聲|餐廳聲|測試|情境|A\/B|比較|音效/i,
+  srsData: /SRS|辨識率|分辨|%|分數|進步|改善|得分|語音測試/i,
+  subscription: /訂閱|月付|分期|負擔|太貴|預算|一天|租|貴|買不起|經濟/i,
+  loan: /暫借|試聽|回家|試用|帶回去|體驗|借|試戴/i,
+  deposit: /訂金|保留|優惠|折扣|活動|限時|付訂|刷卡/i,
+  emotion: /清楚|吵|刺耳|舒服|自然|喜歡|不錯|開心|自信|滿意|大聲|好聽/i,
+  nextStep: /預約|下週|回診|歸還|討論|再來|明天|後天|約|幾號/i
+};
+
 const App = () => {
   // 狀態管理
   const [logContent, setLogContent] = useState('');
@@ -59,21 +74,54 @@ const App = () => {
   const [score, setScore] = useState(0);
   const [statusColor, setStatusColor] = useState('gray');
   const [generatedFeedback, setGeneratedFeedback] = useState('');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState(null);
 
   // 初始化 checklist 狀態
   useEffect(() => {
-    const initialChecklist = {};
-    CHECKLIST_MODULES.forEach(module => {
-      module.items.forEach(item => {
-        initialChecklist[item.id] = false;
-      });
-    });
-    setChecklist(initialChecklist);
+    resetForm();
   }, []);
 
   // 處理勾選變更
   const handleCheck = (id) => {
     setChecklist(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // 自動分析功能
+  const handleAutoAnalyze = () => {
+    if (!logContent.trim()) {
+      alert("請先輸入或貼上日誌內容！");
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setAnalysisResult(null);
+
+    // 模擬 AI 思考時間，提升使用者體驗
+    setTimeout(() => {
+      const newChecklist = { ...checklist };
+      let detectedCount = 0;
+      const detectedItems = [];
+
+      Object.keys(ANALYSIS_RULES).forEach(key => {
+        if (ANALYSIS_RULES[key].test(logContent)) {
+          newChecklist[key] = true;
+          detectedCount++;
+          // 找出對應的 label
+          let label = '';
+          CHECKLIST_MODULES.forEach(m => {
+            const item = m.items.find(i => i.id === key);
+            if (item) label = item.label;
+          });
+          detectedItems.push(label.split('？')[0]); // 簡化顯示
+        }
+      });
+
+      setChecklist(newChecklist);
+      setIsAnalyzing(false);
+      setAnalysisResult(`分析完成！已自動識別 ${detectedCount} 個關鍵項目。`);
+      
+    }, 800);
   };
 
   // 計算分數與生成回饋
@@ -146,7 +194,6 @@ const App = () => {
   };
 
   const copyToClipboard = () => {
-    // 簡單的複製功能，在 iframe 環境中可能受限，改用選取
     const textarea = document.getElementById('feedback-output');
     textarea.select();
     document.execCommand('copy');
@@ -162,6 +209,16 @@ const App = () => {
     });
     setChecklist(initialChecklist);
     setLogContent('');
+    setAnalysisResult(null);
+  };
+
+  // 測試用的範例日誌
+  const fillExampleLog = () => {
+    setLogContent(`今日陳阿姨來店，兒子陪同。阿姨表示在餐廳吃飯時都聽不清楚孫子的聲音，覺得很困擾(COSI)。
+    
+我們先做了聽力檢查，然後進行 REM 真耳測試，阿姨覺得那個管子很特別，感覺很專業。後來我在喇叭播放餐廳噪音模擬，讓她比較不同機種，她覺得高階款真的雜音比較少。
+    
+原本阿姨覺得價格有點貴想再考慮，但我提出可以先用訂閱制方案，一天只要幾十塊，兒子也覺得這樣負擔比較輕，就決定先簽約試用看看。已預約下週回來調整。`);
   };
 
   return (
@@ -176,7 +233,7 @@ const App = () => {
                 助聽器選配服務日誌檢核工具
               </h1>
               <p className="text-gray-500 mt-2 text-sm">
-                基於《服務日誌檢核工具建構研究報告》 | 自動生成教練回饋
+                基於《服務日誌檢核工具建構研究報告》 | 自動化日誌分析
               </p>
             </div>
             <div className="mt-4 md:mt-0 flex gap-3">
@@ -203,25 +260,62 @@ const App = () => {
           {/* Left Column: Input & Checklist */}
           <div className="lg:col-span-7 space-y-6">
             
-            {/* 1. 日誌輸入區 (Optional) */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                在此貼上同仁的服務日誌內容 (參照用)
-              </label>
+            {/* 1. 日誌輸入區 (AI 分析核心) */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 relative transition-all duration-300 hover:shadow-md">
+              <div className="flex justify-between items-center mb-2">
+                <label className="block text-sm font-semibold text-gray-700">
+                  服務日誌內容輸入區
+                </label>
+                <button 
+                  onClick={fillExampleLog}
+                  className="text-xs text-blue-500 hover:underline"
+                >
+                  填入範例日誌
+                </button>
+              </div>
+              
               <textarea
                 value={logContent}
                 onChange={(e) => setLogContent(e.target.value)}
-                placeholder="例如：今日王伯伯來店試聽，覺得聲音有點吵，女兒有陪同..."
-                className="w-full h-32 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                placeholder="請將 CRM 系統中的服務日誌貼於此處... 
+例如：今日王伯伯來店試聽，女兒有陪同，我們做了REM測試..."
+                className="w-full h-40 p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm leading-relaxed"
               />
+
+              <div className="mt-3 flex items-center justify-between">
+                <div className="text-sm text-gray-500">
+                  {analysisResult && <span className="text-emerald-600 font-medium flex items-center gap-1"><CheckCircle className="w-4 h-4"/> {analysisResult}</span>}
+                </div>
+                <button
+                  onClick={handleAutoAnalyze}
+                  disabled={isAnalyzing}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold text-white shadow-sm transition-all ${
+                    isAnalyzing 
+                      ? 'bg-blue-400 cursor-not-allowed' 
+                      : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-blue-200 hover:shadow-lg transform hover:-translate-y-0.5'
+                  }`}
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      分析中...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      AI 自動判讀分析
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* 2. 檢核表單 */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-              <div className="p-4 bg-gray-50 border-b border-gray-200">
+              <div className="p-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
                 <h3 className="font-bold text-gray-800 flex items-center gap-2">
                   <CheckCircle className="w-5 h-5 text-gray-600" />
-                  日誌檢核項目 (點擊勾選已執行項目)
+                  日誌檢核項目 (AI 自動勾選或手動修正)
                 </h3>
               </div>
               
@@ -238,13 +332,13 @@ const App = () => {
                     <div className="space-y-3 pl-2">
                       {module.items.map((item) => (
                         <div key={item.id} className="flex items-start gap-3 group cursor-pointer" onClick={() => handleCheck(item.id)}>
-                          <div className={`mt-1 w-5 h-5 rounded border flex items-center justify-center transition-colors ${
-                            checklist[item.id] ? 'bg-blue-600 border-blue-600' : 'bg-white border-gray-300 group-hover:border-blue-400'
+                          <div className={`mt-1 w-5 h-5 rounded border flex items-center justify-center transition-all duration-200 ${
+                            checklist[item.id] ? 'bg-blue-600 border-blue-600 scale-100' : 'bg-white border-gray-300 group-hover:border-blue-400'
                           }`}>
                             {checklist[item.id] && <CheckCircle className="w-3.5 h-3.5 text-white" />}
                           </div>
                           <div>
-                            <p className={`text-sm font-medium ${checklist[item.id] ? 'text-gray-900' : 'text-gray-600'}`}>
+                            <p className={`text-sm font-medium transition-colors ${checklist[item.id] ? 'text-gray-900' : 'text-gray-600'}`}>
                               {item.label}
                             </p>
                             {!checklist[item.id] && (
